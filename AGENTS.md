@@ -27,6 +27,6 @@ npx serve .   # http://localhost:3000
 ## Gotchas
 
 - **Canvas size is defined twice and must match**: the `width`/`height` attributes on `<canvas>` in `index.html`, and `const W = 800; const H = 600;` in `game.js`. Edge wrapping (`wrap`) and HUD placement use `W`/`H`, so changing only one of them breaks the play area.
-- **`README.md` overstates the features**: it advertises power-ups and a "estrella fugaz" asteroid type, but neither exists in `game.js`. Only `Bullet`, `Asteroid`, `Ship`, and `Particle` are implemented.
+- **`README.md` overstates the features**: it advertises a "estrella fugaz" asteroid type that does not exist in `game.js` yet. It is a planned feature, so do not remove the mention. The only power-up implemented is "Velocidad" (`PowerUp`), alongside `Bullet`, `Asteroid`, `Ship`, and `Particle`.
 - **Spanish UI**: user-facing strings and code comments are in Spanish (`lang="es"`); identifiers are in English. Keep new UI text in Spanish.
 - **Entity pattern**: each entity is a class with `update(dt)` / `draw()` and a `dead` flag. The entity lists are filtered in `update()` every frame, and all motion is scaled by `dt` (seconds, clamped to 0.05 in `loop`). New entity types should follow the same shape.
