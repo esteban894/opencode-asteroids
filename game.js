@@ -68,6 +68,7 @@ class Asteroid {
     this.y    = y;
     this.size = size;
     this.radius = RADII[size];
+    this.points = POINTS[size];
     this.dead = false;
 
     const angle = rand(0, Math.PI * 2);
@@ -106,6 +107,83 @@ class Asteroid {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.rot);
     ctx.strokeStyle = '#fff';
+    ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.verts[0][0], this.verts[0][1]);
+    for (let i = 1; i < this.verts.length; i++)
+      ctx.lineTo(this.verts[i][0], this.verts[i][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Estrella fugaz ────────────────────────────────────────────────────────────
+const STAR_INTERVAL   = 10;    // segundos base entre apariciones
+const STAR_DISPERSION = 0.2;   // variación del intervalo que se sortea por nivel: ±20 %
+const STAR_WARNING    = 2;     // segundos de aviso antes de que aparezca
+const STAR_RGB        = '255,221,51';  // dorado (componentes RGB)
+const STAR_BLINK      = 2;     // segundos de vida restantes durante los que parpadea
+
+// Por tamaño: pequeña, grande
+const STAR_RADII     = [9, 16];
+const STAR_SPEEDS    = [270, 240];   // velocidad base (±30)
+const STAR_LIFETIMES = [4, 6];       // segundos antes de desaparecer sola
+const STAR_POINTS    = [150, 300];   // puntos al destruirla
+const STAR_TRAILS    = [26, 45];     // distancia del centro a la punta de la gota
+
+class ShootingStar extends Asteroid {
+  constructor(x, y, angle, small = false) {
+    super(x, y, 1);
+    this.small = small;
+    const tier  = small ? 0 : 1;
+    this.radius = STAR_RADII[tier];
+    this.ttl    = STAR_LIFETIMES[tier];
+    this.points = STAR_POINTS[tier];
+
+    const speed = STAR_SPEEDS[tier] + rand(-30, 30);
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+
+    // Forma de gota: arco delantero irregular (como el de un asteroide) que se cierra en punta atrás
+    const trail = STAR_TRAILS[tier];
+    const span  = Math.acos(-this.radius / trail);   // abertura del arco para que los lados salgan tangentes
+    const n     = randInt(7, 10);
+    this.verts  = [];
+    for (let i = 0; i < n; i++) {
+      const a = -span + (2 * span) * i / (n - 1);
+      const r = this.radius * rand(0.8, 1.0);
+      this.verts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+    this.verts.push([-trail, 0]);
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  split() {
+    if (this.small) return [];
+    // Las piezas siguen hacia delante y se abren en abanico, una a cada lado
+    const heading = Math.atan2(this.vy, this.vx);
+    const toRad   = deg => deg * Math.PI / 180;
+    return [
+      new ShootingStar(this.x, this.y, heading - toRad(rand(25, 45)), true),
+      new ShootingStar(this.x, this.y, heading + toRad(rand(25, 45)), true),
+    ];
+  }
+
+  draw() {
+    // Parpadea cuando está por desaparecer
+    if (this.ttl < STAR_BLINK && Math.floor(this.ttl * 8) % 2 === 0) return;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.atan2(this.vy, this.vx));   // la gota apunta hacia el movimiento
+    ctx.strokeStyle = `rgb(${STAR_RGB})`;       // solo el borde, como los asteroides
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
     ctx.beginPath();
@@ -299,6 +377,9 @@ let ship, bullets, asteroids, particles, powerups;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let starTimer;     // segundos hasta la próxima estrella fugaz
+let starInterval;  // intervalo sorteado para el nivel actual
+let pendingStar;   // aviso previo: { x, y, angle } de entrada de la próxima estrella
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -312,6 +393,25 @@ function spawnAsteroids(count) {
   }
 }
 
+function resetStarTimer() {
+  // El intervalo se sortea una vez por nivel: base ± dispersión
+  starInterval = STAR_INTERVAL * rand(1 - STAR_DISPERSION, 1 + STAR_DISPERSION);
+  starTimer    = starInterval;
+  pendingStar  = null;
+}
+
+function warnShootingStar() {
+  // Entra por un borde al azar, dirigida hacia dentro de la pantalla (±45°)
+  const edge  = randInt(0, 3);   // 0: arriba · 1: derecha · 2: abajo · 3: izquierda
+  const angle = (edge + 1) * Math.PI / 2 + rand(-Math.PI / 4, Math.PI / 4);
+  const along = rand(0, edge % 2 === 0 ? W : H);   // posición a lo largo del borde
+  pendingStar = {
+    x: edge === 1 ? W : edge === 3 ? 0 : along,
+    y: edge === 0 ? 0 : edge === 2 ? H : along,
+    angle,
+  };
+}
+
 function initGame() {
   ship          = new Ship();
   bullets   = [];
@@ -323,6 +423,7 @@ function initGame() {
   level  = 1;
   state  = 'playing';
   spawnAsteroids(4);
+  resetStarTimer();
 }
 
 function nextLevel() {
@@ -331,6 +432,7 @@ function nextLevel() {
   particles = [];
   ship.reset();
   spawnAsteroids(3 + level);
+  resetStarTimer();
 }
 
 function explode(x, y, count = 8) {
@@ -364,6 +466,7 @@ function update(dt) {
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
     asteroids.forEach(a => a.update(dt));
+    asteroids = asteroids.filter(a => !a.dead);
     powerups.forEach(p => p.update(dt));
     powerups = powerups.filter(p => !p.dead);
     if (deadTimer <= 0) { state = 'playing'; ship.reset(); }
@@ -392,7 +495,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += a.points;
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
         if (powerups.length === 0 && Math.random() < DROP_CHANCE)
@@ -422,8 +525,17 @@ function update(dt) {
   }
   powerups = powerups.filter(p => !p.dead);
 
-  // Nivel completado
-  if (asteroids.length === 0) nextLevel();
+  // Estrella fugaz: aviso previo y aparición periódica
+  starTimer -= dt;
+  if (starTimer <= STAR_WARNING && !pendingStar) warnShootingStar();
+  if (starTimer <= 0) {
+    asteroids.push(new ShootingStar(pendingStar.x, pendingStar.y, pendingStar.angle));
+    pendingStar = null;
+    starTimer   = starInterval;
+  }
+
+  // Nivel completado (las estrellas fugaces no lo bloquean)
+  if (asteroids.every(a => a instanceof ShootingStar)) nextLevel();
 }
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
@@ -477,6 +589,34 @@ function drawHUD() {
   }
 }
 
+function drawStarWarning() {
+  // Parpadea para llamar la atención
+  if (Math.floor(starTimer * 8) % 2 === 0) return;
+
+  // Flecha en el punto de entrada, apuntando hacia dentro
+  const { x, y, angle } = pendingStar;
+  ctx.save();
+  ctx.translate(x + Math.cos(angle) * 22, y + Math.sin(angle) * 22);
+  ctx.rotate(angle);
+  ctx.strokeStyle = `rgb(${STAR_RGB})`;
+  ctx.lineWidth   = 2;
+  ctx.lineJoin    = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-6, -9);
+  ctx.lineTo( 5,  0);
+  ctx.lineTo(-6,  9);
+  ctx.stroke();
+  ctx.restore();
+
+  // Texto bajo el HUD
+  ctx.save();
+  ctx.fillStyle = `rgb(${STAR_RGB})`;
+  ctx.font      = 'bold 14px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('¡ESTRELLA FUGAZ!', W / 2, 76);
+  ctx.restore();
+}
+
 function drawOverlay(title, sub) {
   ctx.textAlign   = 'center';
   ctx.fillStyle   = '#fff';
@@ -496,6 +636,9 @@ function draw() {
   powerups.forEach(p => p.draw());
   bullets.forEach(b => b.draw());
   ship.draw();
+
+  // Aviso previo de la estrella fugaz
+  if (state === 'playing' && pendingStar) drawStarWarning();
 
   drawHUD();
 
