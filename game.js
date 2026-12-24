@@ -584,9 +584,11 @@ function destroyAsteroid(a, fragments) {
   score += a.points;
   explode(a.x, a.y, a.size * 5);
   fragments.push(...a.split());
-  if (powerups.length === 0 && Math.random() < DROP_CHANCE) {
-    // Equiprobable: Velocidad, Disparo triple o Escudo
-    const Kind = [PowerUp, TriplePowerUp, ShieldPowerUp][randInt(0, 2)];
+  // Como mucho uno de cada tipo en pantalla: se sortea entre los que faltan
+  const missing = [PowerUp, TriplePowerUp, ShieldPowerUp]
+    .filter(Kind => !powerups.some(p => p.constructor === Kind));
+  if (missing.length > 0 && Math.random() < DROP_CHANCE) {
+    const Kind = missing[randInt(0, missing.length - 1)];
     powerups.push(new Kind(a.x, a.y));
   }
 }
