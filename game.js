@@ -199,8 +199,9 @@ class ShootingStar extends Asteroid {
 // ── Ship ──────────────────────────────────────────────────────────────────────
 class Ship {
   constructor() {
-    // speedTimer no va en reset(): el efecto se conserva al pasar de nivel
-    this.speedTimer = 0;
+    // speedTimer y shieldTimer no van en reset(): el efecto se conserva al pasar de nivel
+    this.speedTimer  = 0;
+    this.shieldTimer = 0;
     this.reset();
   }
 
@@ -222,6 +223,7 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer    > 0) this.speedTimer    -= dt;
+    if (this.shieldTimer   > 0) this.shieldTimer   -= dt;
 
     const ROT   = 3.5;   // rad/s
     const THRUST = 260 * (this.speedTimer > 0 ? SPEED_MULT : 1);  // px/s²
@@ -255,6 +257,10 @@ class Ship {
     this.speedTimer = SPEED_DURATION;
   }
 
+  applyShield() {
+    this.shieldTimer = SHIELD_DURATION;
+  }
+
   draw() {
     if (this.dead) return;
     // Parpadeo durante invencibilidad de reaparición
@@ -283,6 +289,18 @@ class Ship {
       ctx.lineTo(-8 - rand(6, 14), 0);
       ctx.lineTo(-8,  4);
       ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
+      ctx.stroke();
+    }
+
+    // Burbuja del escudo
+    if (this.shieldTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, SHIELD_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle   = SHIELD_COLOR;
+      ctx.globalAlpha = 0.1;
+      ctx.fill();
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = SHIELD_COLOR;
       ctx.stroke();
     }
 
@@ -337,6 +355,7 @@ class PowerUp {
     this.vx     = Math.cos(angle) * speed;
     this.vy     = Math.sin(angle) * speed;
     this.radius = 12;
+    this.color  = SPEED_COLOR;
     this.ttl    = 10;     // segundos antes de desaparecer si no se recoge
     this.dead   = false;
   }
@@ -354,10 +373,15 @@ class PowerUp {
 
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.strokeStyle = SPEED_COLOR;
+    ctx.strokeStyle = this.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
+    this.drawIcon();
+    ctx.restore();
+  }
 
+  // Figura del power-up, dibujada con el origen en su centro
+  drawIcon() {
     // Rayo
     ctx.beginPath();
     ctx.moveTo(  4, -11);
@@ -368,7 +392,31 @@ class PowerUp {
     ctx.lineTo(  1,  -1);
     ctx.closePath();
     ctx.stroke();
-    ctx.restore();
+  }
+}
+
+// ── Escudo ────────────────────────────────────────────────────────────────────
+const SHIELD_DURATION = 6;      // segundos que dura el efecto
+const SHIELD_COLOR    = '#3f6'; // color del power-up y de la burbuja
+const SHIELD_RADIUS   = 28;     // radio de la burbuja: destruye lo que llega a tocarla
+
+// Power-up que activa el escudo
+class ShieldPowerUp extends PowerUp {
+  constructor(x, y) {
+    super(x, y);
+    this.color = SHIELD_COLOR;
+  }
+
+  drawIcon() {
+    // Blasón: parte superior recta que se cierra en punta abajo
+    ctx.beginPath();
+    ctx.moveTo(-9, -11);
+    ctx.lineTo( 9, -11);
+    ctx.lineTo( 9,  -1);
+    ctx.lineTo( 0,  11);
+    ctx.lineTo(-9,  -1);
+    ctx.closePath();
+    ctx.stroke();
   }
 }
 
@@ -439,6 +487,18 @@ function explode(x, y, count = 8) {
   for (let i = 0; i < count; i++) particles.push(new Particle(x, y));
 }
 
+// Destruye un asteroide o estrella fugaz: puntos, explosión, fragmentos y posible power-up
+function destroyAsteroid(a, fragments) {
+  a.dead = true;
+  score += a.points;
+  explode(a.x, a.y, a.size * 5);
+  fragments.push(...a.split());
+  if (powerups.length === 0 && Math.random() < DROP_CHANCE) {
+    // Equiprobable: Velocidad o Escudo
+    powerups.push(Math.random() < 0.5 ? new PowerUp(a.x, a.y) : new ShieldPowerUp(a.x, a.y));
+  }
+}
+
 function killShip() {
   explode(ship.x, ship.y, 14);
   ship.dead = true;
@@ -494,33 +554,31 @@ function update(dt) {
     for (const a of asteroids) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
-        a.dead = true;
-        score += a.points;
-        explode(a.x, a.y, a.size * 5);
-        newAsteroids.push(...a.split());
-        if (powerups.length === 0 && Math.random() < DROP_CHANCE)
-          powerups.push(new PowerUp(a.x, a.y));
+        destroyAsteroid(a, newAsteroids);
       }
     }
   }
   asteroids = asteroids.filter(a => !a.dead).concat(newAsteroids);
   bullets   = bullets.filter(b => !b.dead);
 
-  // Nave vs asteroide
-  if (ship.invincible <= 0) {
-    for (const a of asteroids) {
-      if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
-        break;
-      }
+  // Nave vs asteroide: el escudo destruye lo que toca la burbuja; sin escudo, la nave explota
+  const reach     = ship.shieldTimer > 0 ? SHIELD_RADIUS : ship.radius;
+  const fragments = [];
+  for (const a of asteroids) {
+    if (dist(ship, a) < reach + a.radius * 0.82) {
+      if (ship.shieldTimer > 0) destroyAsteroid(a, fragments);
+      else if (ship.invincible <= 0) killShip();
+      break;
     }
   }
+  asteroids = asteroids.filter(a => !a.dead).concat(fragments);
 
   // Nave vs power-up
   for (const p of powerups) {
     if (dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
-      ship.applySpeed();
+      if (p instanceof ShieldPowerUp) ship.applyShield();
+      else ship.applySpeed();
     }
   }
   powerups = powerups.filter(p => !p.dead);
@@ -569,24 +627,32 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
-  // Tiempo restante del power-up Velocidad
+  // Tiempo restante de los efectos activos, apilados bajo el HUD
+  let y = 45;
   if (ship.speedTimer > 0) {
-    const BW = 80, BH = 4;
-    const bx = W / 2 - BW / 2, by = 50;
-
-    ctx.save();
-    ctx.fillStyle = SPEED_COLOR;
-    ctx.textAlign = 'center';
-    ctx.font      = '12px monospace';
-    ctx.fillText('VELOCIDAD', W / 2, 45);
-
-    // Pista tenue + parte que queda
-    ctx.globalAlpha = 0.25;
-    ctx.fillRect(bx, by, BW, BH);
-    ctx.globalAlpha = 1;
-    ctx.fillRect(bx, by, BW * ship.speedTimer / SPEED_DURATION, BH);
-    ctx.restore();
+    drawEffectBar('VELOCIDAD', SPEED_COLOR, ship.speedTimer / SPEED_DURATION, y);
+    y += 20;
   }
+  if (ship.shieldTimer > 0)
+    drawEffectBar('ESCUDO', SHIELD_COLOR, ship.shieldTimer / SHIELD_DURATION, y);
+}
+
+function drawEffectBar(label, color, ratio, y) {
+  const BW = 80, BH = 4;
+  const bx = W / 2 - BW / 2, by = y + 5;
+
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.font      = '12px monospace';
+  ctx.fillText(label, W / 2, y);
+
+  // Pista tenue + parte que queda
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(bx, by, BW, BH);
+  ctx.globalAlpha = 1;
+  ctx.fillRect(bx, by, BW * ratio, BH);
+  ctx.restore();
 }
 
 function drawStarWarning() {
@@ -613,7 +679,7 @@ function drawStarWarning() {
   ctx.fillStyle = `rgb(${STAR_RGB})`;
   ctx.font      = 'bold 14px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('¡ESTRELLA FUGAZ!', W / 2, 76);
+  ctx.fillText('¡ESTRELLA FUGAZ!', W / 2, 95);
   ctx.restore();
 }
 
