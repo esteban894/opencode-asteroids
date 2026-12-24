@@ -24,11 +24,12 @@ Luego visita `http://localhost:3000`.
 
 ## Controles
 
-| Tecla     | Acción     |
-| --------- | ---------- |
-| `←` `→`   | Rotar nave |
-| `↑`       | Propulsar  |
-| `Espacio` | Disparar   |
+| Tecla     | Acción                  |
+| --------- | ----------------------- |
+| `←` `→`   | Rotar nave              |
+| `↑`       | Propulsar               |
+| `Espacio` | Disparar                |
+| `C`       | Cambiar skin de la nave |
 
 ## Puntuación
 
@@ -47,3 +48,4 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: al destruir asteroides puede soltarse un rayo cian que duplica el empuje de la nave durante 5 segundos. El efecto se cancela si la nave es destruida.
 - **Estrella fugaz**: cada cierto tiempo (10 s de base, con una variación del ±20 % sorteada por nivel) aparece un cometa dorado con forma de gota, mucho más rápido que los asteroides. Un aviso de 2 segundos señala el borde por el que entrará. Si no lo destruyes, desaparece a los 6 s; al hacerlo se parte en dos estrellas fugaces pequeñas, que desaparecen a los 4 s. Ambas destruyen la nave al chocar.
+- **Skins**: 5 diseños de nave (Clásica, Caza, Delta, Dardo y Estrella), cada uno con su silueta y color. Se alternan con `C` en cualquier momento, incluso en plena partida, y la elección se recuerda al reabrir el juego. Solo cambian la apariencia: la nave se comporta igual con todas.

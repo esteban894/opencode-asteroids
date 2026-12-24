@@ -196,6 +196,65 @@ class ShootingStar extends Asteroid {
   }
 }
 
+// ── Skins ─────────────────────────────────────────────────────────────────────
+// Solo cambian la apariencia: la nave se comporta igual con todas.
+// verts: polígono en coordenadas locales con la nariz hacia +x (mismo casco que la nave clásica)
+// tail:  x donde nace la llama del propulsor
+const SKINS = [
+  { id: 'clasica',  name: 'CLÁSICA',  color: '#fff', tail: -8,
+    verts: [[20, 0], [-12, -9], [-7, 0], [-12, 9]] },                       // triángulo con muesca
+  { id: 'caza',     name: 'CAZA',     color: '#f45', tail: -12,
+    verts: [[20, 0], [6, -4], [-2, -12], [-10, -12], [-6, -3], [-12, -3],
+            [-12, 3], [-6, 3], [-10, 12], [-2, 12], [6, 4]] },              // alas barridas y cola doble
+  { id: 'delta',    name: 'DELTA',    color: '#4f6', tail: -10,
+    verts: [[20, 0], [-6, -13], [-10, -4], [-10, 4], [-6, 13]] },           // ala delta ancha
+  { id: 'dardo',    name: 'DARDO',    color: '#58f', tail: -8,
+    verts: [[20, 0], [-4, -4], [-12, -9], [-8, 0], [-12, 9], [-4, 4]] },    // aguja fina con aletas
+  { id: 'estrella', name: 'ESTRELLA', color: '#f6f', tail: -7,
+    verts: starVerts(16, 6.5) },                                            // 5 puntas, una hacia delante
+];
+const SKIN_KEY   = 'asteroids-skin';   // clave en localStorage
+const SKIN_TOAST = 1.5;                 // segundos que se muestra el nombre al cambiar de skin
+let skinIndex    = loadSkinIndex();     // skin elegida (índice en SKINS)
+
+// Estrella de 5 puntas con una punta hacia delante
+function starVerts(outer, inner) {
+  const verts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    const r = i % 2 === 0 ? outer : inner;
+    verts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return verts;
+}
+
+// Traza un polígono (sin pintarlo); `scale` permite dibujar versiones reducidas
+function tracePoly(verts, scale = 1) {
+  ctx.beginPath();
+  ctx.moveTo(verts[0][0] * scale, verts[0][1] * scale);
+  for (let i = 1; i < verts.length; i++)
+    ctx.lineTo(verts[i][0] * scale, verts[i][1] * scale);
+  ctx.closePath();
+}
+
+function loadSkinIndex() {
+  try {
+    const i = SKINS.findIndex(s => s.id === localStorage.getItem(SKIN_KEY));
+    if (i >= 0) return i;
+  } catch (e) {
+    // Sin almacenamiento disponible (p. ej. file:// en algunos navegadores): se usa la primera
+  }
+  return 0;
+}
+
+function saveSkin() {
+  try {
+    localStorage.setItem(SKIN_KEY, SKINS[skinIndex].id);
+  } catch (e) {
+    // Si no se puede guardar, la elección solo dura esta sesión
+  }
+}
+
 // ── Ship ──────────────────────────────────────────────────────────────────────
 class Ship {
   constructor() {
@@ -260,28 +319,24 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const skin = SKINS[skinIndex];
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = this.speedTimer > 0 ? SPEED_COLOR : '#fff';
+    ctx.strokeStyle = this.speedTimer > 0 ? SPEED_COLOR : skin.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
-    // Silueta clásica: triángulo con muesca trasera
-    ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
-    ctx.closePath();
+    // Silueta de la skin elegida
+    tracePoly(skin.verts);
     ctx.stroke();
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
-      ctx.lineTo(-8,  4);
+      ctx.moveTo(skin.tail, -4);
+      ctx.lineTo(skin.tail - rand(6, 14), 0);
+      ctx.lineTo(skin.tail,  4);
       ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
       ctx.stroke();
     }
@@ -380,6 +435,7 @@ let deadTimer;
 let starTimer;     // segundos hasta la próxima estrella fugaz
 let starInterval;  // intervalo sorteado para el nivel actual
 let pendingStar;   // aviso previo: { x, y, angle } de entrada de la próxima estrella
+let skinToast = 0; // segundos restantes del aviso con el nombre de la skin recién elegida
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -454,6 +510,14 @@ function killShip() {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  // Cambiar de skin: disponible en cualquier estado
+  if (skinToast > 0) skinToast -= dt;
+  if (pressed('KeyC')) {
+    skinIndex = (skinIndex + 1) % SKINS.length;
+    skinToast = SKIN_TOAST;
+    saveSkin();
+  }
+
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     particles.forEach(p => p.update(dt));
@@ -540,18 +604,14 @@ function update(dt) {
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
+  const skin = SKINS[skinIndex];   // misma silueta que la nave, a media escala
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = skin.color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
-  ctx.beginPath();
-  ctx.moveTo( 9,  0);
-  ctx.lineTo(-6, -5);
-  ctx.lineTo(-3,  0);
-  ctx.lineTo(-6,  5);
-  ctx.closePath();
+  tracePoly(skin.verts, 0.5);
   ctx.stroke();
   ctx.restore();
 }
@@ -642,8 +702,20 @@ function draw() {
 
   drawHUD();
 
+  // Nombre de la skin recién elegida (se desvanece al final)
+  if (skinToast > 0) {
+    const skin = SKINS[skinIndex];
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, skinToast / 0.5);
+    ctx.fillStyle   = skin.color;
+    ctx.font        = 'bold 14px monospace';
+    ctx.textAlign   = 'center';
+    ctx.fillText(`NAVE: ${skin.name}`, W / 2, H - 16);
+    ctx.restore();
+  }
+
   if (state === 'gameover')
-    drawOverlay('GAME OVER', `PUNTAJE: ${score}   —   ESPACIO PARA REINICIAR`);
+    drawOverlay('GAME OVER', `PUNTAJE: ${score}   —   ESPACIO PARA REINICIAR   —   C: CAMBIAR NAVE`);
 }
 
 // ── Loop principal ────────────────────────────────────────────────────────────
