@@ -27,7 +27,7 @@ npx serve .   # http://localhost:3000
 ## Gotchas
 
 - **Canvas size is defined twice and must match**: the `width`/`height` attributes on `<canvas>` in `index.html`, and `const W = 800; const H = 600;` in `game.js`. Edge wrapping (`wrap`) and HUD placement use `W`/`H`, so changing only one of them breaks the play area.
-- **`README.md` features are all implemented**: the "estrella fugaz" asteroid is `ShootingStar` (a subclass of `Asteroid`), and the only power-up is "Velocidad" (`PowerUp`). The other entities are `Bullet`, `Asteroid`, `Ship`, and `Particle`. Do not remove these mentions from the README.
+- **`README.md` features are all implemented**: the "estrella fugaz" asteroid is `ShootingStar` (a subclass of `Asteroid`), and the power-ups are "Velocidad" and "Disparo triple" (both `PowerUp`, told apart by their `kind`). The other entities are `Bullet`, `Asteroid`, `Ship`, and `Particle`. Do not remove these mentions from the README.
 - **Shooting stars share the `asteroids` list**: they hit bullets and the ship like any asteroid, but they do not block level completion (see the `every(... instanceof ShootingStar)` check in `update()`). Their spawn interval (`starInterval`) is rolled once per level in `resetStarTimer()`.
 - **Spanish UI**: user-facing strings and code comments are in Spanish (`lang="es"`); identifiers are in English. Keep new UI text in Spanish.
 - **Entity pattern**: each entity is a class with `update(dt)` / `draw()` and a `dead` flag. The entity lists are filtered in `update()` every frame, and all motion is scaled by `dt` (seconds, clamped to 0.05 in `loop`). New entity types should follow the same shape.
